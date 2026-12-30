@@ -247,6 +247,12 @@ function applyTheme(theme: Theme): void {
   }
 }
 
+elements.skipLink.addEventListener('click', (event) => {
+  // Following the link would change the hash and reset the page state.
+  event.preventDefault()
+  elements.mainContent.focus()
+})
+
 elements.addMemberButton.addEventListener('click', openAddMemberForm)
 elements.emptyAddMemberButton.addEventListener('click', openAddMemberForm)
 

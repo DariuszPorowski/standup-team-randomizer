@@ -27,7 +27,7 @@ app.innerHTML = `
     </div>
   </header>
 
-  <main class="app-main" id="main-content">
+  <main class="app-main" id="main-content" tabindex="-1">
     <h1 class="sr-only">Standup team randomizer</h1>
 
     <section class="workspace-settings" aria-label="Standup links">
@@ -171,6 +171,7 @@ export const elements = {
   githubContextForm: getElement<HTMLFormElement>('github-context-form'),
   githubContextUrl: getElement<HTMLInputElement>('github-context-url'),
   liveRegion: getElement<HTMLDivElement>('live-region'),
+  mainContent: getElement<HTMLElement>('main-content'),
   memberEmpty: getElement<HTMLDivElement>('member-empty'),
   memberList: getElement<HTMLUListElement>('member-list'),
   orderEmpty: getElement<HTMLDivElement>('order-empty'),
@@ -180,6 +181,7 @@ export const elements = {
   shareUrl: getElement<HTMLInputElement>('share-url'),
   shuffleButton: getElement<HTMLButtonElement>('shuffle-button'),
   shuffleButtonLabel: getElement<HTMLElement>('shuffle-button-label'),
+  skipLink: getElement<HTMLAnchorElement>('skip-link'),
   teamCount: getElement<HTMLElement>('team-count'),
   themeSelect: getElement<HTMLSelectElement>('theme-select'),
   toast: getElement<HTMLDivElement>('toast'),
