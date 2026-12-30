@@ -18,6 +18,7 @@ import {
   createOrderItem,
 } from './member-view.ts'
 import { elements } from './shell.ts'
+import { createToast } from './toast.ts'
 import {
   createMemberId,
   normalizeGitHubUsername,
@@ -32,8 +33,10 @@ const EDIT_BUTTON = '[data-action="edit-member"]'
 
 let state: AppState = { githubContextUrl: '', members: [], order: null }
 let currentShareUrl = window.location.href
-let toastTimer: number | undefined
 let undo: (() => void) | null = null
+
+const noticeToast = createToast(elements.toast, elements.toastText)
+const undoToast = createToast(elements.undoToast, elements.undoToastText)
 
 function parseGitHubContextInput(value: string): ReturnType<typeof parseGitHubContext> {
   const input = value.trim()
@@ -141,27 +144,9 @@ function announce(message: string): void {
   }, 0)
 }
 
-function showToast(message: string, onUndo: (() => void) | null = null): void {
-  window.clearTimeout(toastTimer)
-  undo = onUndo
-  elements.toastText.textContent = message
-  elements.toastUndo.hidden = !onUndo
-  elements.toast.hidden = false
-  window.requestAnimationFrame(() => elements.toast.classList.add('toast--visible'))
-  toastTimer = window.setTimeout(hideToast, onUndo ? 8000 : 2200)
+function showToast(message: string): void {
+  noticeToast.show(message, 2200)
   announce(message)
-}
-
-function hideToast(): void {
-  if (elements.toast.matches(':hover, :focus-within')) {
-    toastTimer = window.setTimeout(hideToast, 1000)
-    return
-  }
-
-  elements.toast.classList.remove('toast--visible')
-  toastTimer = window.setTimeout(() => {
-    elements.toast.hidden = true
-  }, 160)
 }
 
 function commitState(nextState: AppState): void {
@@ -206,7 +191,13 @@ function openAddMemberForm(): void {
   focusFirst(elements.addMemberRegion, 'input')
 }
 
+function clearUndo(): void {
+  undo = null
+  undoToast.hide()
+}
+
 function undoRemoval(previous: AppState, member: TeamMember): void {
+  clearUndo()
   const row = createMemberRow(member)
   const index = previous.members.findIndex((candidate) => candidate.id === member.id)
   elements.memberList.insertBefore(row, elements.memberList.children[index] ?? null)
@@ -318,7 +309,9 @@ elements.memberList.addEventListener('click', (event) => {
     row.remove()
     const previous = state
     commitState(removeMember(state, member.id))
-    showToast(`${member.name} removed`, () => undoRemoval(previous, member))
+    undo = () => undoRemoval(previous, member)
+    undoToast.show(`${member.name} removed`, 8000)
+    announce(`${member.name} removed`)
 
     if (neighbor) {
       focusFirst(neighbor, `${EDIT_BUTTON}, form input`)
@@ -357,7 +350,7 @@ elements.shuffleButton.addEventListener('click', () => {
   announce('New speaking order generated')
 })
 
-elements.toastUndo.addEventListener('click', () => undo?.())
+elements.undoButton.addEventListener('click', () => undo?.())
 
 elements.orderList.addEventListener('animationend', (event) => {
   if (event.target === elements.orderList.lastElementChild) {
@@ -425,8 +418,7 @@ elements.themeSelect.addEventListener('change', () => {
 function loadStateFromUrl(): void {
   state = readAppStateFromUrl(new URL(window.location.href))
   elements.githubContextUrl.value = formatGitHubContextInput(state.githubContextUrl)
-  undo = null
-  elements.toastUndo.hidden = true
+  clearUndo()
   syncUrl()
   renderMembers()
   renderOrder()
