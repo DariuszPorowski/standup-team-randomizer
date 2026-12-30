@@ -1,49 +1,53 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 
-import type { TeamMember } from './app-state.ts'
-import {
-  readGitHubContextFromUrl,
-  readMembersFromUrl,
-  writeAppStateToUrl,
-  writeMembersToUrl,
-} from './url-state.ts'
+import type { AppState, TeamMember } from './app-state.ts'
+import { readAppStateFromUrl, writeAppStateToUrl } from './url-state.ts'
 
-test('round-trips member details and attendance through the URL', () => {
-  const members: TeamMember[] = [
-    {
-      id: 'local-only-1',
-      name: 'Zoe, QA | Lead',
-      github: '@octocat',
-      isPresent: true,
-    },
-    {
-      id: 'local-only-2',
-      name: 'Alice / Bob',
-      github: '',
-      isPresent: false,
-    },
-  ]
-  const url = writeMembersToUrl(
-    new URL('https://example.test/tools/?keep=1#standup'),
-    members,
-  )
-  let nextId = 0
-  const restored = readMembersFromUrl(url, () => `restored-${nextId++}`)
+const EMPTY_STATE: AppState = { githubContextUrl: '', members: [], order: null }
 
-  assert.equal(url.searchParams.get('keep'), '1')
-  assert.deepEqual(url.searchParams.getAll('m'), [
-    '["Zoe, QA | Lead","octocat"]',
+function readFragment(url: URL): URLSearchParams {
+  return new URLSearchParams(url.hash.slice(1))
+}
+
+function withoutIds(members: readonly TeamMember[]): Array<Omit<TeamMember, 'id'>> {
+  return members.map(({ id: _, ...member }) => member)
+}
+
+test('round-trips member details and attendance through the fragment', () => {
+  const url = writeAppStateToUrl(new URL('https://example.test/tools/?keep=1#standup'), {
+    ...EMPTY_STATE,
+    members: [
+      { id: 'local-only-1', name: 'Zoe, QA | Lead & 100% #1', github: '@octocat', isPresent: true },
+      { id: 'local-only-2', name: 'Alice / Bob', github: '', isPresent: false },
+    ],
+  })
+
+  assert.equal(url.search, '?keep=1')
+  assert.deepEqual(readFragment(url).getAll('m'), [
+    '["Zoe, QA | Lead & 100% #1","octocat"]',
     '["Alice / Bob","",0]',
   ])
-  assert.equal(url.searchParams.has('v'), false)
-  assert.equal(url.hash, '#standup')
+  assert.deepEqual(withoutIds(readAppStateFromUrl(new URL(url.href)).members), [
+    { name: 'Zoe, QA | Lead & 100% #1', github: 'octocat', isPresent: true },
+    { name: 'Alice / Bob', github: '', isPresent: false },
+  ])
+})
+
+test('reads older query links and moves their state to the fragment', () => {
+  const oldUrl = new URL('https://example.test/?m=["Mona","octocat"]&gh=octocat/hello-world&keep=1#main-content')
+  const state = readAppStateFromUrl(oldUrl)
+
+  assert.deepEqual(withoutIds(state.members), [
+    { name: 'Mona', github: 'octocat', isPresent: true },
+  ])
+  assert.equal(state.githubContextUrl, 'https://github.com/octocat/hello-world')
+
+  const url = writeAppStateToUrl(oldUrl, state)
+  assert.equal(url.search, '?keep=1')
   assert.deepEqual(
-    restored.map(({ id: _, ...member }) => member),
-    [
-      { name: 'Zoe, QA | Lead', github: 'octocat', isPresent: true },
-      { name: 'Alice / Bob', github: '', isPresent: false },
-    ],
+    withoutIds(readAppStateFromUrl(url).members),
+    withoutIds(state.members),
   )
 })
 
@@ -52,7 +56,7 @@ test('reads members when crypto.randomUUID is unavailable', () => {
   Object.defineProperty(crypto, 'randomUUID', { configurable: true, value: undefined })
 
   try {
-    const members = readMembersFromUrl(new URL('https://example.test/?m=["Ada"]&m=["Grace"]'))
+    const { members } = readAppStateFromUrl(new URL('https://example.test/#m=["Ada"]&m=["Grace"]'))
 
     assert.deepEqual(members.map(({ name }) => name), ['Ada', 'Grace'])
     assert.notEqual(members[0].id, members[1].id)
@@ -65,63 +69,30 @@ test('reads members when crypto.randomUUID is unavailable', () => {
   }
 })
 
-test('does not read removed long-form URL parameters', () => {
+test('ignores and removes long-form parameters', () => {
   const url = new URL(
     'https://example.test/?v=1&member=["Mona","octocat",1]&team=Alice&github=https://github.com/octocat/hello-world',
   )
 
-  assert.deepEqual(readMembersFromUrl(url), [])
-  assert.equal(readGitHubContextFromUrl(url), '')
+  assert.deepEqual(readAppStateFromUrl(url), EMPTY_STATE)
+  assert.equal(writeAppStateToUrl(url, EMPTY_STATE).href, 'https://example.test/')
 })
 
 test('removes app state when the team becomes empty', () => {
-  const url = writeAppStateToUrl(
-    new URL('https://example.test/?m=old&gh=octocat/hello-world&keep=1'),
-    [],
-    '',
-  )
+  const url = new URL('https://example.test/?keep=1#m=["Mona"]&gh=octocat/hello-world')
 
-  assert.equal(url.searchParams.has('v'), false)
-  assert.equal(url.searchParams.has('m'), false)
-  assert.equal(url.searchParams.has('gh'), false)
-  assert.equal(url.searchParams.has('member'), false)
-  assert.equal(url.searchParams.get('keep'), '1')
+  assert.equal(writeAppStateToUrl(url, EMPTY_STATE).href, 'https://example.test/?keep=1')
 })
 
-test('round-trips a normalized GitHub context with the team', () => {
-  const url = writeAppStateToUrl(
-    new URL('https://example.test/?keep=1'),
-    [{ id: '1', name: 'Mona', github: 'monalisa', isPresent: true }],
-    'https://github.com/orgs/github/projects/4247/views/1/?query=old',
-  )
+test('round-trips a normalized GitHub context without team members', () => {
+  const url = writeAppStateToUrl(new URL('https://example.test/'), {
+    ...EMPTY_STATE,
+    githubContextUrl: 'https://github.com/orgs/github/projects/4247/views/1/?query=old',
+  })
 
-  assert.equal(url.searchParams.has('v'), false)
+  assert.equal(readFragment(url).get('gh'), 'orgs/github/projects/4247/views/1')
   assert.equal(
-    url.searchParams.get('gh'),
-    'orgs/github/projects/4247/views/1',
-  )
-  assert.equal(
-    readGitHubContextFromUrl(url),
+    readAppStateFromUrl(url).githubContextUrl,
     'https://github.com/orgs/github/projects/4247/views/1',
-  )
-  assert.equal(url.searchParams.get('keep'), '1')
-})
-
-test('keeps GitHub context state without team members', () => {
-  const url = writeAppStateToUrl(
-    new URL('https://example.test/?member=old&github=old&team=old&v=1'),
-    [],
-    'https://github.com/octocat/hello-world',
-  )
-
-  assert.equal(url.searchParams.has('v'), false)
-  assert.equal(url.searchParams.has('member'), false)
-  assert.equal(url.searchParams.has('github'), false)
-  assert.equal(url.searchParams.has('team'), false)
-  assert.equal(url.searchParams.has('m'), false)
-  assert.equal(url.searchParams.get('gh'), 'octocat/hello-world')
-  assert.equal(
-    readGitHubContextFromUrl(url),
-    'https://github.com/octocat/hello-world',
   )
 })

@@ -1,10 +1,11 @@
-import type { TeamMember } from './app-state.ts'
+import type { AppState, TeamMember } from './app-state.ts'
 import { parseGitHubContext } from './github-links.ts'
 
 type MemberIdFactory = () => string
 
 const MEMBER_PARAMETER = 'm'
 const GITHUB_PARAMETER = 'gh'
+const STATE_PARAMETERS = [MEMBER_PARAMETER, GITHUB_PARAMETER]
 const REMOVED_PARAMETERS = ['github', 'member', 'team', 'v']
 
 export function createMemberId(): string {
@@ -20,81 +21,78 @@ export function normalizeGitHubUsername(username: string): string {
   return username.trim().replace(/^@+/, '')
 }
 
-export function readGitHubContextFromUrl(url: URL): string {
-  const path = url.searchParams.get(GITHUB_PARAMETER)
-  return path
-    ? parseGitHubContext(`https://github.com/${path}`)?.url ?? ''
-    : ''
+/** State lives in the fragment, which browsers never send. Older links used the query. */
+function readStateParameters(url: URL): URLSearchParams {
+  const fragment = new URLSearchParams(url.hash.slice(1))
+  return STATE_PARAMETERS.some((parameter) => fragment.has(parameter))
+    ? fragment
+    : url.searchParams
 }
 
-export function readMembersFromUrl(
-  url: URL,
-  createId: MemberIdFactory = createMemberId,
-): TeamMember[] {
-  return url.searchParams.getAll(MEMBER_PARAMETER).flatMap((encodedMember) => {
-    try {
-      const value: unknown = JSON.parse(encodedMember)
-
-      if (!Array.isArray(value) || typeof value[0] !== 'string') {
-        return []
-      }
-
-      const name = value[0].trim()
-      if (!name) {
-        return []
-      }
-
-      return [{
-        id: createId(),
-        name,
-        github: typeof value[1] === 'string'
-          ? normalizeGitHubUsername(value[1])
-          : '',
-        isPresent: value[2] !== 0,
-      }]
-    } catch {
-      return []
+function decodeMember(encodedMember: string): Omit<TeamMember, 'id'> | null {
+  try {
+    const value: unknown = JSON.parse(encodedMember)
+    if (!Array.isArray(value) || typeof value[0] !== 'string' || !value[0].trim()) {
+      return null
     }
-  })
+
+    return {
+      name: value[0].trim(),
+      github: typeof value[1] === 'string' ? normalizeGitHubUsername(value[1]) : '',
+      isPresent: value[2] !== 0,
+    }
+  } catch {
+    return null
+  }
 }
 
-export function writeMembersToUrl(url: URL, members: readonly TeamMember[]): URL {
-  const nextUrl = new URL(url)
-  nextUrl.searchParams.delete(MEMBER_PARAMETER)
-  REMOVED_PARAMETERS.forEach((parameter) => nextUrl.searchParams.delete(parameter))
+function encodeMember(member: TeamMember): string {
+  const value: Array<string | number> = [member.name.trim()]
+  const github = normalizeGitHubUsername(member.github)
 
-  members.forEach((member) => {
-    const value: Array<string | number> = [member.name.trim()]
-    const github = normalizeGitHubUsername(member.github)
-
-    if (github || !member.isPresent) {
-      value.push(github)
-    }
-    if (!member.isPresent) {
-      value.push(0)
-    }
-
-    nextUrl.searchParams.append(MEMBER_PARAMETER, JSON.stringify(value))
-  })
-
-  return nextUrl
-}
-
-export function writeAppStateToUrl(
-  url: URL,
-  members: readonly TeamMember[],
-  githubContextUrl: string,
-): URL {
-  const nextUrl = writeMembersToUrl(url, members)
-  const githubContext = parseGitHubContext(githubContextUrl)
-  nextUrl.searchParams.delete(GITHUB_PARAMETER)
-
-  if (githubContext) {
-    nextUrl.searchParams.set(
-      GITHUB_PARAMETER,
-      new URL(githubContext.url).pathname.slice(1),
-    )
+  if (github || !member.isPresent) {
+    value.push(github)
+  }
+  if (!member.isPresent) {
+    value.push(0)
   }
 
+  return JSON.stringify(value)
+}
+
+export function readAppStateFromUrl(
+  url: URL,
+  createId: MemberIdFactory = createMemberId,
+): AppState {
+  const parameters = readStateParameters(url)
+  const githubPath = parameters.get(GITHUB_PARAMETER)
+
+  return {
+    githubContextUrl: githubPath
+      ? parseGitHubContext(`https://github.com/${githubPath}`)?.url ?? ''
+      : '',
+    members: parameters.getAll(MEMBER_PARAMETER).flatMap((encodedMember) => {
+      const member = decodeMember(encodedMember)
+      return member ? [{ id: createId(), ...member }] : []
+    }),
+    order: null,
+  }
+}
+
+export function writeAppStateToUrl(url: URL, state: AppState): URL {
+  const nextUrl = new URL(url)
+  for (const parameter of [...STATE_PARAMETERS, ...REMOVED_PARAMETERS]) {
+    nextUrl.searchParams.delete(parameter)
+  }
+
+  const fragment = new URLSearchParams()
+  state.members.forEach((member) => fragment.append(MEMBER_PARAMETER, encodeMember(member)))
+
+  const githubContext = parseGitHubContext(state.githubContextUrl)
+  if (githubContext) {
+    fragment.set(GITHUB_PARAMETER, new URL(githubContext.url).pathname.slice(1))
+  }
+
+  nextUrl.hash = fragment.toString()
   return nextUrl
 }

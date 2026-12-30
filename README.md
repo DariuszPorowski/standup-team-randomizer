@@ -46,10 +46,11 @@ ES modules to `dist/`.
 
 ## URL state
 
-The compact URL schema uses one JSON tuple per repeated `m` parameter:
+The state lives in the URL fragment, so browsers never send it to the web host.
+The compact schema uses one JSON tuple per repeated `m` parameter:
 
 ```text
-?m=["Ada Lovelace","octocat"]&m=["Grace Hopper","",0]
+#m=["Ada Lovelace","octocat"]&m=["Grace Hopper","",0]
 ```
 
 Each tuple stores the display name and optional GitHub username. The presence
@@ -61,8 +62,10 @@ stored on a server or in local storage; only the theme preference is local.
 An optional `gh` parameter stores the path of a GitHub repository or Project,
 without the `https://github.com/` origin. In the speaking order, repository
 links show open issues assigned to that member. Project links show open issues
-and pull requests assigned to that member. Long-form and legacy parameters are
-not supported.
+and pull requests assigned to that member.
+
+Links created before the state moved to the fragment (`?m=...&gh=...`) still
+work and are rewritten on load. Older long-form parameters are not supported.
 
 ## Deployment
 

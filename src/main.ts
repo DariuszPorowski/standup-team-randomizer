@@ -20,8 +20,7 @@ import { elements } from './shell.ts'
 import {
   createMemberId,
   normalizeGitHubUsername,
-  readGitHubContextFromUrl,
-  readMembersFromUrl,
+  readAppStateFromUrl,
   writeAppStateToUrl,
 } from './url-state.ts'
 
@@ -33,15 +32,6 @@ const EDIT_BUTTON = '[data-action="edit-member"]'
 let state: AppState = { githubContextUrl: '', members: [], order: null }
 let currentShareUrl = window.location.href
 let toastTimer: number | undefined
-
-function readState(): AppState {
-  const url = new URL(window.location.href)
-  return {
-    githubContextUrl: readGitHubContextFromUrl(url),
-    members: readMembersFromUrl(url),
-    order: null,
-  }
-}
 
 function parseGitHubContextInput(value: string): ReturnType<typeof parseGitHubContext> {
   const input = value.trim()
@@ -131,11 +121,7 @@ function renderOrder(): void {
 }
 
 function syncUrl(): void {
-  const nextUrl = writeAppStateToUrl(
-    new URL(window.location.href),
-    state.members,
-    state.githubContextUrl,
-  )
+  const nextUrl = writeAppStateToUrl(new URL(window.location.href), state)
   currentShareUrl = nextUrl.href
   elements.shareUrl.value = currentShareUrl
 
@@ -413,14 +399,15 @@ elements.themeSelect.addEventListener('change', () => {
 })
 
 function loadStateFromUrl(): void {
-  state = readState()
+  state = readAppStateFromUrl(new URL(window.location.href))
   elements.githubContextUrl.value = formatGitHubContextInput(state.githubContextUrl)
   syncUrl()
   renderMembers()
   renderOrder()
 }
 
-window.addEventListener('popstate', loadStateFromUrl)
+// Opening another team link in the same tab only changes the hash.
+window.addEventListener('hashchange', loadStateFromUrl)
 
 applyTheme(loadTheme())
 loadStateFromUrl()
