@@ -59,6 +59,16 @@ test('restores a removed member in place without losing later changes', () => {
   assert.deepEqual(orderedNames(restored), ['Linus', 'Ada', 'Grace H'])
 })
 
+test('restores the order when the last present member comes back', () => {
+  const previous = shuffleOrder(
+    withMembers(createState(), createState().members.slice(0, 1)),
+    '2026-12-29',
+  )
+  const restored = restoreMember(removeMember(previous, 'ada'), previous, 'ada')
+
+  assert.deepEqual(restored, previous)
+})
+
 test('clears the order when nobody is present', () => {
   const state = ['ada', 'grace', 'linus'].reduce(
     (current, id) => updateMember(current, id, { isPresent: false }),

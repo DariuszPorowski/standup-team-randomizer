@@ -62,8 +62,10 @@ function insertAt<T>(values: readonly T[], index: number, value: T): T[] {
 export function restoreMember(state: AppState, previous: AppState, id: string): AppState {
   const memberIndex = previous.members.findIndex((member) => member.id === id)
   const orderIndex = previous.order?.memberIds.indexOf(id) ?? -1
-  const order = state.order && orderIndex >= 0
-    ? { ...state.order, memberIds: insertAt(state.order.memberIds, orderIndex, id) }
+  // Removing the last person in the order clears it, so start again from the previous one.
+  const currentOrder = state.order ?? (previous.order && { ...previous.order, memberIds: [] })
+  const order = currentOrder && orderIndex >= 0
+    ? { ...currentOrder, memberIds: insertAt(currentOrder.memberIds, orderIndex, id) }
     : state.order
 
   return withMembers(
