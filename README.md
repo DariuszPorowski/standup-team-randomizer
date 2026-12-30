@@ -11,6 +11,7 @@ the same members and attendance state in any browser.
 - Show GitHub avatars when available, with initials as the fallback.
 - Mark absent members without deleting them from the shared team.
 - Generate and copy a Fisher-Yates randomized speaking order.
+- Keep that order when someone leaves, and add latecomers at the end.
 - Link each speaker to their open assigned repository issues or GitHub Project items.
 - Share the selected GitHub repository or project with the team configuration.
 - Update the shareable URL after every member or attendance change.

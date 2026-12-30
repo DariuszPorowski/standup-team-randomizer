@@ -1,3 +1,14 @@
+import {
+  formatDateStamp,
+  membersInOrder,
+  removeMember,
+  shuffleOrder,
+  toDateStamp,
+  updateMember,
+  withMembers,
+  type AppState,
+  type TeamMember,
+} from './app-state.ts'
 import { parseGitHubContext } from './github-links.ts'
 import {
   createAddMemberForm,
@@ -5,7 +16,6 @@ import {
   createMemberRow,
   createOrderItem,
 } from './member-view.ts'
-import { shuffle } from './randomizer.ts'
 import { elements } from './shell.ts'
 import {
   createMemberId,
@@ -13,22 +23,25 @@ import {
   readGitHubContextFromUrl,
   readMembersFromUrl,
   writeAppStateToUrl,
-  type TeamMember,
 } from './url-state.ts'
 
 type Theme = 'auto' | 'light' | 'dark'
 
 const THEME_STORAGE_KEY = 'standup-randomizer-theme'
 const EDIT_BUTTON = '[data-action="edit-member"]'
-const TODAY = new Intl.DateTimeFormat(undefined, {
-  dateStyle: 'long',
-}).format(new Date())
 
-let members = readMembersFromUrl(new URL(window.location.href))
-let githubContextUrl = readGitHubContextFromUrl(new URL(window.location.href))
-let orderedMemberIds: string[] | null = null
+let state: AppState = { githubContextUrl: '', members: [], order: null }
 let currentShareUrl = window.location.href
 let toastTimer: number | undefined
+
+function readState(): AppState {
+  const url = new URL(window.location.href)
+  return {
+    githubContextUrl: readGitHubContextFromUrl(url),
+    members: readMembersFromUrl(url),
+    order: null,
+  }
+}
 
 function parseGitHubContextInput(value: string): ReturnType<typeof parseGitHubContext> {
   const input = value.trim()
@@ -57,21 +70,22 @@ function setAddMemberFormOpen(isOpen: boolean): void {
 
 function renderMemberSummary(): void {
   const isAddFormOpen = elements.addMemberRegion.hasChildNodes()
-  elements.memberList.hidden = members.length === 0
-  elements.memberEmpty.hidden = members.length > 0 || isAddFormOpen
-  elements.teamCount.textContent = String(members.length)
+  const hasMembers = state.members.length > 0
+  elements.memberList.hidden = !hasMembers
+  elements.memberEmpty.hidden = hasMembers || isAddFormOpen
+  elements.teamCount.textContent = String(state.members.length)
 }
 
 function renderMembers(): void {
-  elements.memberList.replaceChildren(...members.map(createMemberRow))
-  setAddMemberFormOpen(members.length === 0)
+  elements.memberList.replaceChildren(...state.members.map(createMemberRow))
+  setAddMemberFormOpen(state.members.length === 0)
 }
 
 function findMember(target: EventTarget | null): { member: TeamMember, row: HTMLElement } | null {
   const row = target instanceof Element
     ? target.closest<HTMLElement>('[data-member-id]')
     : null
-  const member = members.find((candidate) => candidate.id === row?.dataset.memberId)
+  const member = state.members.find((candidate) => candidate.id === row?.dataset.memberId)
   return row && member ? { member, row } : null
 }
 
@@ -92,50 +106,35 @@ function showMemberRow(member: TeamMember, row: HTMLElement, focusSelector: stri
 }
 
 function renderOrder(): void {
-  const presentMembers = members.filter((member) => member.isPresent)
-  elements.shuffleButton.disabled = presentMembers.length === 0
-  elements.shuffleButtonLabel.textContent = orderedMemberIds ? 'Shuffle again' : 'Shuffle order'
-  elements.orderList.replaceChildren()
+  const presentCount = state.members.filter((member) => member.isPresent).length
+  const { order } = state
 
-  if (!orderedMemberIds) {
-    elements.orderList.hidden = true
-    elements.orderEmpty.hidden = false
-    elements.copyOrderButton.hidden = true
-    elements.orderMeta.hidden = true
-    elements.orderMeta.textContent = ''
+  elements.shuffleButton.disabled = presentCount === 0
+  elements.shuffleButtonLabel.textContent = order ? 'Shuffle again' : 'Shuffle order'
+  elements.orderList.replaceChildren(...membersInOrder(state).map((member, index) => (
+    createOrderItem(member, index, state.githubContextUrl)
+  )))
 
-    if (members.length === 0) {
-      elements.orderEmptyText.textContent = 'No team members'
-    } else if (presentMembers.length === 0) {
-      elements.orderEmptyText.textContent = 'No members present'
-    } else {
-      elements.orderEmptyText.textContent = `${presentMembers.length} ready to shuffle`
-    }
+  elements.orderList.hidden = !order
+  elements.orderEmpty.hidden = Boolean(order)
+  elements.copyOrderButton.hidden = !order
+  elements.orderMeta.hidden = !order
+  elements.orderMeta.textContent = order ? formatDateStamp(order.shuffledOn) : ''
 
-    return
+  if (state.members.length === 0) {
+    elements.orderEmptyText.textContent = 'No team members'
+  } else if (presentCount === 0) {
+    elements.orderEmptyText.textContent = 'No members present'
+  } else {
+    elements.orderEmptyText.textContent = `${presentCount} ready to shuffle`
   }
-
-  const memberById = new Map(members.map((member) => [member.id, member]))
-  const orderedMembers = orderedMemberIds
-    .map((id) => memberById.get(id))
-    .filter((member): member is TeamMember => Boolean(member))
-
-  orderedMembers.forEach((member, index) => {
-    elements.orderList.append(createOrderItem(member, index, githubContextUrl))
-  })
-
-  elements.orderEmpty.hidden = true
-  elements.orderList.hidden = false
-  elements.copyOrderButton.hidden = false
-  elements.orderMeta.hidden = false
-  elements.orderMeta.textContent = TODAY
 }
 
 function syncUrl(): void {
   const nextUrl = writeAppStateToUrl(
     new URL(window.location.href),
-    members,
-    githubContextUrl,
+    state.members,
+    state.githubContextUrl,
   )
   currentShareUrl = nextUrl.href
   elements.shareUrl.value = currentShareUrl
@@ -145,11 +144,6 @@ function syncUrl(): void {
   } catch {
     // The input still contains the canonical URL when history is unavailable.
   }
-}
-
-function render(): void {
-  renderMembers()
-  renderOrder()
 }
 
 function announce(message: string): void {
@@ -175,8 +169,8 @@ function hideToast(): void {
   }, 160)
 }
 
-function commitMembers(message: string): void {
-  orderedMemberIds = null
+function commitState(nextState: AppState, message: string): void {
+  state = nextState
   syncUrl()
   renderMemberSummary()
   renderOrder()
@@ -218,7 +212,7 @@ function openAddMemberForm(): void {
 
 function closeAddMemberForm(): void {
   setAddMemberFormOpen(false)
-  const opener = members.length > 0 ? elements.addMemberButton : elements.emptyAddMemberButton
+  const opener = state.members.length > 0 ? elements.addMemberButton : elements.emptyAddMemberButton
   opener.focus()
 }
 
@@ -276,9 +270,8 @@ elements.addMemberRegion.addEventListener('submit', (event) => {
   }
 
   const member = { id: createMemberId(), isPresent: true, ...readMemberForm(form) }
-  members.push(member)
   elements.memberList.append(createMemberRow(member))
-  commitMembers(`${member.name} added`)
+  commitState(withMembers(state, [...state.members, member]), `${member.name} added`)
   closeAddMemberForm()
 })
 
@@ -290,9 +283,12 @@ elements.memberList.addEventListener('change', (event) => {
   }
 
   const { member, row } = found
-  member.isPresent = checkbox.checked
-  showMemberRow(member, row, 'input[type="checkbox"]')
-  commitMembers(`${member.name} marked ${member.isPresent ? 'present' : 'away'}`)
+  const changes = { isPresent: checkbox.checked }
+  showMemberRow({ ...member, ...changes }, row, 'input[type="checkbox"]')
+  commitState(
+    updateMember(state, member.id, changes),
+    `${member.name} marked ${changes.isPresent ? 'present' : 'away'}`,
+  )
 })
 
 elements.memberList.addEventListener('click', (event) => {
@@ -315,9 +311,8 @@ elements.memberList.addEventListener('click', (event) => {
 
   if (button.dataset.action === 'remove-member') {
     const neighbor = row.nextElementSibling ?? row.previousElementSibling
-    members = members.filter((candidate) => candidate.id !== member.id)
     row.remove()
-    commitMembers(`${member.name} removed`)
+    commitState(removeMember(state, member.id), `${member.name} removed`)
 
     if (neighbor) {
       focusFirst(neighbor, `${EDIT_BUTTON}, form input`)
@@ -344,16 +339,20 @@ elements.memberList.addEventListener('submit', (event) => {
   }
 
   const { member, row } = found
-  Object.assign(member, readMemberForm(form))
-  showMemberRow(member, row, EDIT_BUTTON)
-  commitMembers(`${member.name} updated`)
+  const changes = readMemberForm(form)
+  showMemberRow({ ...member, ...changes }, row, EDIT_BUTTON)
+  commitState(updateMember(state, member.id, changes), `${changes.name} updated`)
 })
 
 elements.shuffleButton.addEventListener('click', () => {
-  const presentMembers = members.filter((member) => member.isPresent)
-  orderedMemberIds = shuffle(presentMembers).map((member) => member.id)
-  renderOrder()
-  announce('New speaking order generated')
+  elements.orderList.classList.add('order-list--reveal')
+  commitState(shuffleOrder(state, toDateStamp(new Date())), 'New speaking order generated')
+})
+
+elements.orderList.addEventListener('animationend', (event) => {
+  if (event.target === elements.orderList.lastElementChild) {
+    elements.orderList.classList.remove('order-list--reveal')
+  }
 })
 
 elements.copyUrlButton.addEventListener('click', async () => {
@@ -386,27 +385,17 @@ elements.githubContextForm.addEventListener('submit', (event) => {
     return
   }
 
-  githubContextUrl = githubContext?.url ?? ''
-  elements.githubContextUrl.value = formatGitHubContextInput(githubContextUrl)
+  state = { ...state, githubContextUrl: githubContext?.url ?? '' }
+  elements.githubContextUrl.value = formatGitHubContextInput(state.githubContextUrl)
   syncUrl()
   renderOrder()
   showToast(githubContext ? `GitHub ${githubContext.kind} applied` : 'GitHub context removed')
 })
 
 elements.copyOrderButton.addEventListener('click', async () => {
-  if (!orderedMemberIds) {
-    return
-  }
-
-  const memberById = new Map(members.map((member) => [member.id, member]))
-  const lines = orderedMemberIds.flatMap((id, index) => {
-    const member = memberById.get(id)
-    if (!member) {
-      return []
-    }
-
-    return [`${index + 1}. ${member.name}${member.github ? ` (@${member.github})` : ''}`]
-  })
+  const lines = membersInOrder(state).map((member, index) => (
+    `${index + 1}. ${member.name}${member.github ? ` (@${member.github})` : ''}`
+  ))
 
   try {
     await copyText(lines.join('\n'))
@@ -423,16 +412,15 @@ elements.themeSelect.addEventListener('change', () => {
   }
 })
 
-window.addEventListener('popstate', () => {
-  members = readMembersFromUrl(new URL(window.location.href))
-  githubContextUrl = readGitHubContextFromUrl(new URL(window.location.href))
-  elements.githubContextUrl.value = formatGitHubContextInput(githubContextUrl)
-  orderedMemberIds = null
+function loadStateFromUrl(): void {
+  state = readState()
+  elements.githubContextUrl.value = formatGitHubContextInput(state.githubContextUrl)
   syncUrl()
-  render()
-})
+  renderMembers()
+  renderOrder()
+}
 
-elements.githubContextUrl.value = formatGitHubContextInput(githubContextUrl)
+window.addEventListener('popstate', loadStateFromUrl)
+
 applyTheme(loadTheme())
-syncUrl()
-render()
+loadStateFromUrl()

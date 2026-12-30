@@ -1,11 +1,5 @@
+import type { TeamMember } from './app-state.ts'
 import { parseGitHubContext } from './github-links.ts'
-
-export interface TeamMember {
-  id: string
-  name: string
-  github: string
-  isPresent: boolean
-}
 
 type MemberIdFactory = () => string
 
@@ -64,7 +58,7 @@ export function readMembersFromUrl(
   })
 }
 
-export function writeMembersToUrl(url: URL, members: TeamMember[]): URL {
+export function writeMembersToUrl(url: URL, members: readonly TeamMember[]): URL {
   const nextUrl = new URL(url)
   nextUrl.searchParams.delete(MEMBER_PARAMETER)
   REMOVED_PARAMETERS.forEach((parameter) => nextUrl.searchParams.delete(parameter))
@@ -88,7 +82,7 @@ export function writeMembersToUrl(url: URL, members: TeamMember[]): URL {
 
 export function writeAppStateToUrl(
   url: URL,
-  members: TeamMember[],
+  members: readonly TeamMember[],
   githubContextUrl: string,
 ): URL {
   const nextUrl = writeMembersToUrl(url, members)

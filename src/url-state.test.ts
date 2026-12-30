@@ -1,12 +1,12 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 
+import type { TeamMember } from './app-state.ts'
 import {
   readGitHubContextFromUrl,
   readMembersFromUrl,
   writeAppStateToUrl,
   writeMembersToUrl,
-  type TeamMember,
 } from './url-state.ts'
 
 test('round-trips member details and attendance through the URL', () => {

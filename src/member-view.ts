@@ -1,10 +1,10 @@
+import type { TeamMember } from './app-state.ts'
 import {
   createGitHubWorkUrl,
   GITHUB_USERNAME_PATTERN,
   parseGitHubContext,
 } from './github-links.ts'
 import { createIcon, type IconName } from './icons.ts'
-import type { TeamMember } from './url-state.ts'
 
 function initialsFor(name: string): string {
   const parts = name.trim().split(/\s+/).filter(Boolean)
