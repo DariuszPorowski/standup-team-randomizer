@@ -54,7 +54,9 @@ function createAvatar(
 
   const link = createGitHubLink(member, githubContextUrl)
   link.className = 'member-avatar-link'
-  link.setAttribute('aria-label', link.title)
+  // The username link next to the avatar goes to the same place.
+  link.setAttribute('aria-hidden', 'true')
+  link.tabIndex = -1
   link.append(avatar)
   return link
 }
@@ -83,10 +85,7 @@ function createPresenceToggle(member: TeamMember): HTMLElement {
   const checkbox = document.createElement('input')
   checkbox.type = 'checkbox'
   checkbox.checked = member.isPresent
-  checkbox.setAttribute(
-    'aria-label',
-    `${member.isPresent ? 'Exclude' : 'Include'} ${member.name} ${member.isPresent ? 'from' : 'in'} standup`,
-  )
+  checkbox.setAttribute('aria-label', `Include ${member.name} in standup`)
 
   label.append(checkbox)
   return label
