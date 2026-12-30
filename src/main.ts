@@ -2,6 +2,7 @@ import { createIcons } from './icons.ts'
 import {
   createGitHubProfileUrl,
   createGitHubWorkUrl,
+  GITHUB_USERNAME_PATTERN,
   parseGitHubContext,
 } from './github-links.ts'
 import { shuffle } from './randomizer.ts'
@@ -18,7 +19,6 @@ type Theme = 'auto' | 'light' | 'dark'
 type GitHubDestination = 'profile' | 'work'
 
 const THEME_STORAGE_KEY = 'standup-randomizer-theme'
-const GITHUB_USERNAME_PATTERN = '@?[A-Za-z0-9](?:[A-Za-z0-9\\-]{0,37}[A-Za-z0-9])?'
 const TODAY = new Intl.DateTimeFormat(undefined, {
   dateStyle: 'long',
 }).format(new Date())

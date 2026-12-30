@@ -4,6 +4,7 @@ import test from 'node:test'
 import {
   createGitHubProfileUrl,
   createGitHubWorkUrl,
+  GITHUB_USERNAME_PATTERN,
   parseGitHubContext,
 } from './github-links.ts'
 
@@ -47,4 +48,16 @@ test('builds an open assigned item filter for a project', () => {
 test('uses the profile when no repository or project is configured', () => {
   assert.equal(createGitHubProfileUrl('octocat'), 'https://github.com/octocat')
   assert.equal(createGitHubWorkUrl('octocat', ''), 'https://github.com/octocat')
+})
+
+test('accepts personal and enterprise managed usernames', () => {
+  // Browsers compile the pattern attribute like this.
+  const pattern = new RegExp(`^(?:${GITHUB_USERNAME_PATTERN})$`, 'v')
+
+  for (const username of ['octocat', '@octocat', 'a', 'mona-cat_octo', 'octo_admin', 'a'.repeat(39)]) {
+    assert.match(username, pattern)
+  }
+  for (const username of ['-octocat', 'octocat-', 'mona cat', 'mona_', '_octo', 'mona_a_octo', 'a'.repeat(40)]) {
+    assert.doesNotMatch(username, pattern)
+  }
 })

@@ -5,6 +5,10 @@ export interface GitHubContext {
   url: string
 }
 
+// Managed users end with an underscore and their enterprise's 3-8 character shortcode.
+export const GITHUB_USERNAME_PATTERN =
+  '@?(?=.{1,39}$)[A-Za-z0-9](?:[A-Za-z0-9\\-]*[A-Za-z0-9])?(?:_[A-Za-z0-9]{3,8})?'
+
 const GITHUB_HOST = 'github.com'
 const PROJECT_PATH = /^\/(?:orgs|users)\/[^/]+\/projects\/\d+(?:\/views\/\d+)?\/?$/
 const REPOSITORY_PATH = /^\/[^/]+\/[^/]+\/?$/
