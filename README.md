@@ -20,7 +20,7 @@ the same members and attendance state in any browser.
 
 Requirements:
 
-- Node.js 22.13 or newer
+- Node.js 24 or newer
 - npm 10 or newer
 
 ```shell
