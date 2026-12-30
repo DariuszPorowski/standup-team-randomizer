@@ -83,7 +83,6 @@ function createPresenceToggle(member: TeamMember): HTMLElement {
   const checkbox = document.createElement('input')
   checkbox.type = 'checkbox'
   checkbox.checked = member.isPresent
-  checkbox.dataset.action = 'toggle-presence'
   checkbox.setAttribute(
     'aria-label',
     `${member.isPresent ? 'Exclude' : 'Include'} ${member.name} ${member.isPresent ? 'from' : 'in'} standup`,
@@ -156,7 +155,6 @@ export function createMemberEditor(member: TeamMember): HTMLLIElement {
 
   const form = document.createElement('form')
   form.className = 'member-edit-form'
-  form.dataset.memberId = member.id
 
   const fields = document.createElement('div')
   fields.className = 'member-form__fields member-edit-form__fields'

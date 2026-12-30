@@ -6,7 +6,7 @@ import {
   createOrderItem,
 } from './member-view.ts'
 import { shuffle } from './randomizer.ts'
-import { elements, getElement } from './shell.ts'
+import { elements } from './shell.ts'
 import {
   createMemberId,
   normalizeGitHubUsername,
@@ -19,6 +19,7 @@ import {
 type Theme = 'auto' | 'light' | 'dark'
 
 const THEME_STORAGE_KEY = 'standup-randomizer-theme'
+const EDIT_BUTTON = '[data-action="edit-member"]'
 const TODAY = new Intl.DateTimeFormat(undefined, {
   dateStyle: 'long',
 }).format(new Date())
@@ -26,8 +27,6 @@ const TODAY = new Intl.DateTimeFormat(undefined, {
 let members = readMembersFromUrl(new URL(window.location.href))
 let githubContextUrl = readGitHubContextFromUrl(new URL(window.location.href))
 let orderedMemberIds: string[] | null = null
-let editingMemberId: string | null = null
-let isAddFormOpen = members.length === 0
 let currentShareUrl = window.location.href
 let toastTimer: number | undefined
 
@@ -50,31 +49,46 @@ function formatGitHubContextInput(value: string): string {
     : ''
 }
 
-function renderAddMemberForm(): void {
-  elements.addMemberRegion.replaceChildren()
-  elements.addMemberButton.hidden = isAddFormOpen
-
-  if (!isAddFormOpen) {
-    return
-  }
-
-  elements.addMemberRegion.append(createAddMemberForm())
+function setAddMemberFormOpen(isOpen: boolean): void {
+  elements.addMemberRegion.replaceChildren(...(isOpen ? [createAddMemberForm()] : []))
+  elements.addMemberButton.hidden = isOpen
+  renderMemberSummary()
 }
 
-function renderMembers(): void {
-  elements.memberList.replaceChildren()
-
-  members.forEach((member) => {
-    elements.memberList.append(
-      member.id === editingMemberId
-        ? createMemberEditor(member)
-        : createMemberRow(member),
-    )
-  })
-
+function renderMemberSummary(): void {
+  const isAddFormOpen = elements.addMemberRegion.hasChildNodes()
   elements.memberList.hidden = members.length === 0
   elements.memberEmpty.hidden = members.length > 0 || isAddFormOpen
   elements.teamCount.textContent = String(members.length)
+}
+
+function renderMembers(): void {
+  elements.memberList.replaceChildren(...members.map(createMemberRow))
+  setAddMemberFormOpen(members.length === 0)
+}
+
+function findMember(target: EventTarget | null): { member: TeamMember, row: HTMLElement } | null {
+  const row = target instanceof Element
+    ? target.closest<HTMLElement>('[data-member-id]')
+    : null
+  const member = members.find((candidate) => candidate.id === row?.dataset.memberId)
+  return row && member ? { member, row } : null
+}
+
+function focusFirst(root: ParentNode, selector: string): void {
+  root.querySelector<HTMLElement>(selector)?.focus()
+}
+
+function openMemberEditor(member: TeamMember, row: HTMLElement): void {
+  const editor = createMemberEditor(member)
+  row.replaceWith(editor)
+  focusFirst(editor, 'input')
+}
+
+function showMemberRow(member: TeamMember, row: HTMLElement, focusSelector: string): void {
+  const nextRow = createMemberRow(member)
+  row.replaceWith(nextRow)
+  focusFirst(nextRow, focusSelector)
 }
 
 function renderOrder(): void {
@@ -134,10 +148,8 @@ function syncUrl(): void {
 }
 
 function render(): void {
-  renderAddMemberForm()
   renderMembers()
   renderOrder()
-  elements.shareUrl.value = currentShareUrl
 }
 
 function announce(message: string): void {
@@ -167,7 +179,8 @@ function showToast(message: string): void {
 function commitMembers(message: string): void {
   orderedMemberIds = null
   syncUrl()
-  render()
+  renderMemberSummary()
+  renderOrder()
   announce(message)
 }
 
@@ -200,11 +213,14 @@ function readMemberForm(form: HTMLFormElement): Pick<TeamMember, 'name' | 'githu
 }
 
 function openAddMemberForm(): void {
-  isAddFormOpen = true
-  render()
-  window.requestAnimationFrame(() => {
-    getElement<HTMLInputElement>('new-member-name').focus()
-  })
+  setAddMemberFormOpen(true)
+  focusFirst(elements.addMemberRegion, 'input')
+}
+
+function closeAddMemberForm(): void {
+  setAddMemberFormOpen(false)
+  const opener = members.length > 0 ? elements.addMemberButton : elements.emptyAddMemberButton
+  opener.focus()
 }
 
 function loadTheme(): Theme {
@@ -235,14 +251,14 @@ elements.addMemberButton.addEventListener('click', openAddMemberForm)
 elements.emptyAddMemberButton.addEventListener('click', openAddMemberForm)
 
 elements.addMemberRegion.addEventListener('click', (event) => {
-  const target = event.target
-  if (!(target instanceof Element)) {
-    return
+  if (event.target instanceof Element && event.target.closest('[data-action="cancel-add"]')) {
+    closeAddMemberForm()
   }
+})
 
-  if (target.closest<HTMLButtonElement>('[data-action="cancel-add"]')) {
-    isAddFormOpen = false
-    render()
+elements.addMemberRegion.addEventListener('keydown', (event) => {
+  if (event.key === 'Escape') {
+    closeAddMemberForm()
   }
 })
 
@@ -254,99 +270,62 @@ elements.addMemberRegion.addEventListener('submit', (event) => {
     return
   }
 
-  const member = readMemberForm(form)
-  members.push({
-    id: createMemberId(),
-    name: member.name,
-    github: member.github,
-    isPresent: true,
-  })
-  isAddFormOpen = false
+  const member = { id: createMemberId(), isPresent: true, ...readMemberForm(form) }
+  members.push(member)
+  elements.memberList.append(createMemberRow(member))
   commitMembers(`${member.name} added`)
+  closeAddMemberForm()
 })
 
 elements.memberList.addEventListener('change', (event) => {
   const checkbox = event.target
-  if (!(checkbox instanceof HTMLInputElement) || checkbox.dataset.action !== 'toggle-presence') {
+  const found = findMember(checkbox)
+  if (!found || !(checkbox instanceof HTMLInputElement) || checkbox.type !== 'checkbox') {
     return
   }
 
-  const row = checkbox.closest<HTMLElement>('[data-member-id]')
-  if (!row) {
-    return
-  }
-
-  const member = members.find((candidate) => candidate.id === row.dataset.memberId)
-  if (!member) {
-    return
-  }
-
+  const { member, row } = found
   member.isPresent = checkbox.checked
-  orderedMemberIds = null
-  syncUrl()
-  renderOrder()
-
-  row.classList.toggle('member-row--absent', !member.isPresent)
-  row.querySelector('.member-identity')?.classList.toggle('member-identity--absent', !member.isPresent)
-  const toggle = checkbox.closest<HTMLElement>('.presence-toggle')
-  if (toggle) {
-    toggle.title = member.isPresent ? 'Included in standup' : 'Excluded from standup'
-  }
-  checkbox.setAttribute(
-    'aria-label',
-    `${member.isPresent ? 'Exclude' : 'Include'} ${member.name} ${member.isPresent ? 'from' : 'in'} standup`,
-  )
-
-  const actions = row.querySelector<HTMLElement>('.member-actions')
-  const existingStatus = actions?.querySelector('.member-status')
-  if (member.isPresent) {
-    existingStatus?.remove()
-  } else if (actions && !existingStatus) {
-    const status = document.createElement('span')
-    status.className = 'Label member-status'
-    status.textContent = 'Away'
-    actions.prepend(status)
-  }
-
-  announce(`${member.name} marked ${member.isPresent ? 'present' : 'away'}`)
+  showMemberRow(member, row, 'input[type="checkbox"]')
+  commitMembers(`${member.name} marked ${member.isPresent ? 'present' : 'away'}`)
 })
 
 elements.memberList.addEventListener('click', (event) => {
-  const target = event.target
-  if (!(target instanceof Element)) {
+  const found = findMember(event.target)
+  const button = event.target instanceof Element
+    ? event.target.closest<HTMLButtonElement>('button[data-action]')
+    : null
+  if (!found || !button) {
     return
   }
 
-  const button = target.closest<HTMLButtonElement>('button[data-action]')
-  const row = target.closest<HTMLElement>('[data-member-id]')
-  const memberId = row?.dataset.memberId
-  if (!button || !memberId) {
-    return
-  }
-
-  const member = members.find((candidate) => candidate.id === memberId)
-  if (!member) {
-    return
-  }
-
+  const { member, row } = found
   if (button.dataset.action === 'edit-member') {
-    editingMemberId = member.id
-    render()
-    window.requestAnimationFrame(() => {
-      getElement<HTMLInputElement>(`edit-name-${member.id}`).focus()
-    })
+    openMemberEditor(member, row)
   }
 
   if (button.dataset.action === 'cancel-edit') {
-    editingMemberId = null
-    render()
+    showMemberRow(member, row, EDIT_BUTTON)
   }
 
   if (button.dataset.action === 'remove-member') {
+    const neighbor = row.nextElementSibling ?? row.previousElementSibling
     members = members.filter((candidate) => candidate.id !== member.id)
-    editingMemberId = null
-    isAddFormOpen = members.length === 0
+    row.remove()
     commitMembers(`${member.name} removed`)
+
+    if (neighbor) {
+      focusFirst(neighbor, `${EDIT_BUTTON}, form input`)
+    } else {
+      openAddMemberForm()
+    }
+  }
+})
+
+elements.memberList.addEventListener('keydown', (event) => {
+  const found = findMember(event.target)
+  if (event.key === 'Escape' && found?.row.querySelector('form')) {
+    showMemberRow(found.member, found.row, EDIT_BUTTON)
   }
 })
 
@@ -354,19 +333,14 @@ elements.memberList.addEventListener('submit', (event) => {
   event.preventDefault()
 
   const form = event.target
-  if (!(form instanceof HTMLFormElement) || !form.reportValidity()) {
+  const found = findMember(form)
+  if (!found || !(form instanceof HTMLFormElement) || !form.reportValidity()) {
     return
   }
 
-  const member = members.find((candidate) => candidate.id === form.dataset.memberId)
-  if (!member) {
-    return
-  }
-
-  const update = readMemberForm(form)
-  member.name = update.name
-  member.github = update.github
-  editingMemberId = null
+  const { member, row } = found
+  Object.assign(member, readMemberForm(form))
+  showMemberRow(member, row, EDIT_BUTTON)
   commitMembers(`${member.name} updated`)
 })
 
@@ -450,8 +424,6 @@ window.addEventListener('popstate', () => {
   githubContextUrl = readGitHubContextFromUrl(new URL(window.location.href))
   elements.githubContextUrl.value = formatGitHubContextInput(githubContextUrl)
   orderedMemberIds = null
-  editingMemberId = null
-  isAddFormOpen = members.length === 0
   syncUrl()
   render()
 })

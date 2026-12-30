@@ -152,7 +152,7 @@ app.innerHTML = `
 
 renderIcons(app)
 
-export function getElement<T extends HTMLElement>(id: string): T {
+function getElement<T extends HTMLElement>(id: string): T {
   const element = document.getElementById(id)
 
   if (!(element instanceof HTMLElement)) {
