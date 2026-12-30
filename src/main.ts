@@ -2,6 +2,7 @@ import {
   formatDateStamp,
   membersInOrder,
   removeMember,
+  restoreMember,
   shuffleOrder,
   toDateStamp,
   updateMember,
@@ -32,6 +33,7 @@ const EDIT_BUTTON = '[data-action="edit-member"]'
 let state: AppState = { githubContextUrl: '', members: [], order: null }
 let currentShareUrl = window.location.href
 let toastTimer: number | undefined
+let undo: (() => void) | null = null
 
 function parseGitHubContextInput(value: string): ReturnType<typeof parseGitHubContext> {
   const input = value.trim()
@@ -139,28 +141,34 @@ function announce(message: string): void {
   }, 0)
 }
 
-function showToast(message: string): void {
+function showToast(message: string, onUndo: (() => void) | null = null): void {
   window.clearTimeout(toastTimer)
+  undo = onUndo
   elements.toastText.textContent = message
+  elements.toastUndo.hidden = !onUndo
   elements.toast.hidden = false
   window.requestAnimationFrame(() => elements.toast.classList.add('toast--visible'))
-  toastTimer = window.setTimeout(hideToast, 2200)
+  toastTimer = window.setTimeout(hideToast, onUndo ? 8000 : 2200)
   announce(message)
 }
 
 function hideToast(): void {
+  if (elements.toast.matches(':hover, :focus-within')) {
+    toastTimer = window.setTimeout(hideToast, 1000)
+    return
+  }
+
   elements.toast.classList.remove('toast--visible')
   toastTimer = window.setTimeout(() => {
     elements.toast.hidden = true
   }, 160)
 }
 
-function commitState(nextState: AppState, message: string): void {
+function commitState(nextState: AppState): void {
   state = nextState
   syncUrl()
   renderMemberSummary()
   renderOrder()
-  announce(message)
 }
 
 async function copyText(text: string): Promise<void> {
@@ -192,8 +200,19 @@ function readMemberForm(form: HTMLFormElement): Pick<TeamMember, 'name' | 'githu
 }
 
 function openAddMemberForm(): void {
-  setAddMemberFormOpen(true)
+  if (!elements.addMemberRegion.hasChildNodes()) {
+    setAddMemberFormOpen(true)
+  }
   focusFirst(elements.addMemberRegion, 'input')
+}
+
+function undoRemoval(previous: AppState, member: TeamMember): void {
+  const row = createMemberRow(member)
+  const index = previous.members.findIndex((candidate) => candidate.id === member.id)
+  elements.memberList.insertBefore(row, elements.memberList.children[index] ?? null)
+  commitState(restoreMember(state, previous, member.id))
+  focusFirst(row, EDIT_BUTTON)
+  showToast(`${member.name} restored`)
 }
 
 function closeAddMemberForm(): void {
@@ -257,7 +276,8 @@ elements.addMemberRegion.addEventListener('submit', (event) => {
 
   const member = { id: createMemberId(), isPresent: true, ...readMemberForm(form) }
   elements.memberList.append(createMemberRow(member))
-  commitState(withMembers(state, [...state.members, member]), `${member.name} added`)
+  commitState(withMembers(state, [...state.members, member]))
+  announce(`${member.name} added`)
   closeAddMemberForm()
 })
 
@@ -271,10 +291,8 @@ elements.memberList.addEventListener('change', (event) => {
   const { member, row } = found
   const changes = { isPresent: checkbox.checked }
   showMemberRow({ ...member, ...changes }, row, 'input[type="checkbox"]')
-  commitState(
-    updateMember(state, member.id, changes),
-    `${member.name} marked ${changes.isPresent ? 'present' : 'away'}`,
-  )
+  commitState(updateMember(state, member.id, changes))
+  announce(`${member.name} marked ${changes.isPresent ? 'present' : 'away'}`)
 })
 
 elements.memberList.addEventListener('click', (event) => {
@@ -298,7 +316,9 @@ elements.memberList.addEventListener('click', (event) => {
   if (button.dataset.action === 'remove-member') {
     const neighbor = row.nextElementSibling ?? row.previousElementSibling
     row.remove()
-    commitState(removeMember(state, member.id), `${member.name} removed`)
+    const previous = state
+    commitState(removeMember(state, member.id))
+    showToast(`${member.name} removed`, () => undoRemoval(previous, member))
 
     if (neighbor) {
       focusFirst(neighbor, `${EDIT_BUTTON}, form input`)
@@ -327,13 +347,17 @@ elements.memberList.addEventListener('submit', (event) => {
   const { member, row } = found
   const changes = readMemberForm(form)
   showMemberRow({ ...member, ...changes }, row, EDIT_BUTTON)
-  commitState(updateMember(state, member.id, changes), `${changes.name} updated`)
+  commitState(updateMember(state, member.id, changes))
+  announce(`${changes.name} updated`)
 })
 
 elements.shuffleButton.addEventListener('click', () => {
   elements.orderList.classList.add('order-list--reveal')
-  commitState(shuffleOrder(state, toDateStamp(new Date())), 'New speaking order generated')
+  commitState(shuffleOrder(state, toDateStamp(new Date())))
+  announce('New speaking order generated')
 })
+
+elements.toastUndo.addEventListener('click', () => undo?.())
 
 elements.orderList.addEventListener('animationend', (event) => {
   if (event.target === elements.orderList.lastElementChild) {
@@ -401,6 +425,8 @@ elements.themeSelect.addEventListener('change', () => {
 function loadStateFromUrl(): void {
   state = readAppStateFromUrl(new URL(window.location.href))
   elements.githubContextUrl.value = formatGitHubContextInput(state.githubContextUrl)
+  undo = null
+  elements.toastUndo.hidden = true
   syncUrl()
   renderMembers()
   renderOrder()

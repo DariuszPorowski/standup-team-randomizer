@@ -826,6 +826,15 @@ a:focus-visible {
   color: var(--fgColor-success, var(--color-success-fg));
 }
 
+.toast__action {
+  padding: 2px 8px;
+  color: inherit;
+  cursor: pointer;
+  background: transparent;
+  border: 1px solid currentColor;
+  border-radius: 6px;
+}
+
 .toast--visible {
   opacity: 1;
   transform: translateY(0);

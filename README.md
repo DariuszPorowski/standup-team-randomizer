@@ -6,7 +6,7 @@ the same members, attendance, and speaking order in any browser.
 
 ## Features
 
-- Add, edit, and remove members in the UI.
+- Add, edit, and remove members in the UI, with undo for removals.
 - Store a display name and optional GitHub username for each member.
 - Show GitHub avatars when available, with initials as the fallback.
 - Mark absent members without deleting them from the shared team.

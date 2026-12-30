@@ -54,6 +54,24 @@ export function removeMember(state: AppState, id: string): AppState {
   return withMembers(state, state.members.filter((member) => member.id !== id))
 }
 
+function insertAt<T>(values: readonly T[], index: number, value: T): T[] {
+  return [...values.slice(0, index), value, ...values.slice(index)]
+}
+
+/** Puts a removed member back in the place they had in `previous`, keeping later changes. */
+export function restoreMember(state: AppState, previous: AppState, id: string): AppState {
+  const memberIndex = previous.members.findIndex((member) => member.id === id)
+  const orderIndex = previous.order?.memberIds.indexOf(id) ?? -1
+  const order = state.order && orderIndex >= 0
+    ? { ...state.order, memberIds: insertAt(state.order.memberIds, orderIndex, id) }
+    : state.order
+
+  return withMembers(
+    { ...state, order },
+    insertAt(state.members, memberIndex, previous.members[memberIndex]),
+  )
+}
+
 export function shuffleOrder(
   state: AppState,
   shuffledOn: string,

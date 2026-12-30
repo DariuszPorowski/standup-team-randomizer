@@ -143,10 +143,11 @@ app.innerHTML = `
     </div>
   </footer>
 
-  <div class="toast" id="toast" hidden>
+  <section class="toast" id="toast" aria-label="Notification" hidden>
     <i data-lucide="check"></i>
     <span id="toast-text"></span>
-  </div>
+    <button class="toast__action" id="toast-undo" type="button" hidden>Undo</button>
+  </section>
   <div class="sr-only" id="live-region" aria-live="polite"></div>
 `
 
@@ -184,6 +185,7 @@ export const elements = {
   skipLink: getElement<HTMLAnchorElement>('skip-link'),
   teamCount: getElement<HTMLElement>('team-count'),
   themeSelect: getElement<HTMLSelectElement>('theme-select'),
-  toast: getElement<HTMLDivElement>('toast'),
+  toast: getElement<HTMLElement>('toast'),
   toastText: getElement<HTMLElement>('toast-text'),
+  toastUndo: getElement<HTMLButtonElement>('toast-undo'),
 }

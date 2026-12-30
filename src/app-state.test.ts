@@ -4,6 +4,7 @@ import test from 'node:test'
 import {
   membersInOrder,
   removeMember,
+  restoreMember,
   shuffleOrder,
   toDateStamp,
   updateMember,
@@ -47,6 +48,15 @@ test('keeps the order when a member is renamed, added, or removed', () => {
   ])
   assert.deepEqual(orderedNames(added), ['Linus', 'Ada L', 'Grace', 'Mona'])
   assert.deepEqual(orderedNames(removeMember(added, 'linus')), ['Ada L', 'Grace', 'Mona'])
+})
+
+test('restores a removed member in place without losing later changes', () => {
+  const previous = createState()
+  const changed = updateMember(removeMember(previous, 'ada'), 'grace', { name: 'Grace H' })
+  const restored = restoreMember(changed, previous, 'ada')
+
+  assert.deepEqual(restored.members.map(({ name }) => name), ['Ada', 'Grace H', 'Linus'])
+  assert.deepEqual(orderedNames(restored), ['Linus', 'Ada', 'Grace H'])
 })
 
 test('clears the order when nobody is present', () => {
