@@ -47,6 +47,24 @@ test('round-trips member details and attendance through the URL', () => {
   )
 })
 
+test('reads members when crypto.randomUUID is unavailable', () => {
+  const descriptor = Object.getOwnPropertyDescriptor(crypto, 'randomUUID')
+  Object.defineProperty(crypto, 'randomUUID', { configurable: true, value: undefined })
+
+  try {
+    const members = readMembersFromUrl(new URL('https://example.test/?m=["Ada"]&m=["Grace"]'))
+
+    assert.deepEqual(members.map(({ name }) => name), ['Ada', 'Grace'])
+    assert.notEqual(members[0].id, members[1].id)
+  } finally {
+    if (descriptor) {
+      Object.defineProperty(crypto, 'randomUUID', descriptor)
+    } else {
+      Reflect.deleteProperty(crypto, 'randomUUID')
+    }
+  }
+})
+
 test('does not read removed long-form URL parameters', () => {
   const url = new URL(
     'https://example.test/?v=1&member=["Mona","octocat",1]&team=Alice&github=https://github.com/octocat/hello-world',

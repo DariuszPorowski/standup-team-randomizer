@@ -6,6 +6,7 @@ import {
 } from './github-links.ts'
 import { shuffle } from './randomizer.ts'
 import {
+  createMemberId,
   normalizeGitHubUsername,
   readGitHubContextFromUrl,
   readMembersFromUrl,
@@ -242,14 +243,6 @@ function createIcon(name: string): HTMLElement {
   icon.dataset.lucide = name
   icon.setAttribute('aria-hidden', 'true')
   return icon
-}
-
-function createId(): string {
-  if (typeof crypto.randomUUID === 'function') {
-    return crypto.randomUUID()
-  }
-
-  return `${Date.now()}-${Math.random().toString(16).slice(2)}`
 }
 
 function initialsFor(name: string): string {
@@ -768,7 +761,7 @@ elements.addMemberRegion.addEventListener('submit', (event) => {
 
   const member = readMemberForm(form)
   members.push({
-    id: createId(),
+    id: createMemberId(),
     name: member.name,
     github: member.github,
     isPresent: true,

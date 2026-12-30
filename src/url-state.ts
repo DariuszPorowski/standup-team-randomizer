@@ -13,8 +13,13 @@ const MEMBER_PARAMETER = 'm'
 const GITHUB_PARAMETER = 'gh'
 const REMOVED_PARAMETERS = ['github', 'member', 'team', 'v']
 
-function createMemberId(): string {
-  return crypto.randomUUID()
+export function createMemberId(): string {
+  // randomUUID only exists in secure contexts, so plain HTTP hosts need a fallback.
+  if (typeof crypto.randomUUID === 'function') {
+    return crypto.randomUUID()
+  }
+
+  return `${Date.now()}-${Math.random().toString(16).slice(2)}`
 }
 
 export function normalizeGitHubUsername(username: string): string {
