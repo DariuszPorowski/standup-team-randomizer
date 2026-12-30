@@ -376,7 +376,6 @@ a:focus-visible {
 }
 
 .theme-control__select {
-  width: 108px;
   min-height: 32px;
   padding-left: 32px;
   font-size: 12px;
@@ -504,7 +503,7 @@ a:focus-visible {
   color: var(--fgColor-danger, var(--color-danger-fg));
 }
 
-.icon-button--danger:hover {
+.icon-button--danger:hover:not(:disabled) {
   color: var(--fgColor-onEmphasis, var(--color-fg-on-emphasis));
   background: var(--bgColor-danger-emphasis, var(--color-danger-emphasis));
   border-color: var(--borderColor-danger-emphasis, var(--color-danger-emphasis));
@@ -577,7 +576,12 @@ a:focus-visible {
   background: var(--bgColor-muted, var(--color-canvas-subtle));
 }
 
-.member-row--absent .member-identity {
+.member-row--absent .member-name {
+  color: var(--fgColor-muted, var(--color-fg-muted));
+}
+
+.member-row--absent .member-avatar img {
+  filter: grayscale(1);
   opacity: 0.58;
 }
 
@@ -982,10 +986,6 @@ a:focus-visible {
 }
 
 @media (max-width: 390px) {
-  .theme-control__select {
-    width: 108px;
-  }
-
   .app-identity__name {
     max-width: calc(100vw - 190px);
     font-size: 13px;
