@@ -230,6 +230,8 @@ function createTextField(options: TextFieldOptions): HTMLLabelElement {
   } else {
     input.autocomplete = 'name'
     input.maxLength = 80
+    input.pattern = '.*\\S.*'
+    input.title = 'Enter a name'
   }
 
   field.append(label, input)
