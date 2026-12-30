@@ -13,10 +13,8 @@ await mkdir(assetsDirectory, { recursive: true })
 
 for (const moduleName of modules) {
   const source = await readFile(join(root, 'src', `${moduleName}.ts`), 'utf8')
-  const javascript = stripTypeScriptTypes(source, {
-    mode: 'transform',
-    sourceMap: false,
-  }).replaceAll(/from ('|\")(\.\/.+?)\.ts\1/g, 'from $1$2.js$1')
+  const javascript = stripTypeScriptTypes(source)
+    .replaceAll(/from ('|\")(\.\/.+?)\.ts\1/g, 'from $1$2.js$1')
 
   await writeFile(join(assetsDirectory, `${moduleName}.js`), javascript)
 }
