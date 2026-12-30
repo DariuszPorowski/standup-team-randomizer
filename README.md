@@ -34,12 +34,14 @@ The preview server prints the first available URL starting at
 Run the executable checks and production build with:
 
 ```shell
+npm run typecheck
 npm test
 npm run build
 ```
 
-The project has no package dependencies. The build uses Node's TypeScript
-transformer and writes browser-ready ES modules to `dist/`.
+The project has no runtime dependencies; TypeScript is installed only for type
+checking. The build uses Node's built-in type stripping and writes browser-ready
+ES modules to `dist/`.
 
 ## URL state
 
