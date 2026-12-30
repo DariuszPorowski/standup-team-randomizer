@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 
-import type { AppState, TeamMember } from './app-state.ts'
+import { membersInOrder, type AppState, type TeamMember } from './app-state.ts'
 import { readAppStateFromUrl, writeAppStateToUrl } from './url-state.ts'
 
 const EMPTY_STATE: AppState = { githubContextUrl: '', members: [], order: null }
@@ -95,4 +95,32 @@ test('round-trips a normalized GitHub context without team members', () => {
     readAppStateFromUrl(url).githubContextUrl,
     'https://github.com/orgs/github/projects/4247/views/1',
   )
+})
+
+test('round-trips the speaking order and its date', () => {
+  const url = writeAppStateToUrl(new URL('https://example.test/'), {
+    ...EMPTY_STATE,
+    members: [
+      { id: 'a', name: 'Ada', github: '', isPresent: true },
+      { id: 'g', name: 'Grace', github: '', isPresent: false },
+      { id: 'l', name: 'Linus', github: '', isPresent: true },
+    ],
+    order: { memberIds: ['l', 'a'], shuffledOn: '2026-12-29' },
+  })
+  const restored = readAppStateFromUrl(url)
+
+  assert.equal(readFragment(url).get('o'), '2.0')
+  assert.deepEqual(membersInOrder(restored).map(({ name }) => name), ['Linus', 'Ada'])
+  assert.equal(restored.order?.shuffledOn, '2026-12-29')
+})
+
+test('recovers from an order that does not match the team', () => {
+  const readOrder = (fragment: string): string[] => membersInOrder(
+    readAppStateFromUrl(new URL(`https://example.test/#${fragment}`)),
+  ).map(({ name }) => name)
+  const team = 'm=broken&m=["Ada"]&m=["Grace","",0]&m=["Linus"]'
+
+  assert.deepEqual(readOrder(`${team}&o=3.3.2.0.9.-1.x&d=2026-12-29`), ['Linus', 'Ada'])
+  assert.deepEqual(readOrder(`${team}&o=x&d=2026-12-29`), [])
+  assert.deepEqual(readOrder(`${team}&o=3.1`), [])
 })

@@ -2,7 +2,7 @@
 
 A static, backend-free standup order tool with a GitHub Primer-inspired UI.
 The complete team configuration lives in the URL, so a copied link recreates
-the same members and attendance state in any browser.
+the same members, attendance, and speaking order in any browser.
 
 ## Features
 
@@ -14,7 +14,7 @@ the same members and attendance state in any browser.
 - Keep that order when someone leaves, and add latecomers at the end.
 - Link each speaker to their open assigned repository issues or GitHub Project items.
 - Share the selected GitHub repository or project with the team configuration.
-- Update the shareable URL after every member or attendance change.
+- Update the shareable URL after every member, attendance, or order change.
 - Follow the system light or dark theme, with explicit overrides.
 
 ## Development
@@ -63,6 +63,10 @@ An optional `gh` parameter stores the path of a GitHub repository or Project,
 without the `https://github.com/` origin. In the speaking order, repository
 links show open issues assigned to that member. Project links show open issues
 and pull requests assigned to that member.
+
+After a shuffle, `o` lists member positions in speaking order and `d` is the day
+of the shuffle, for example `o=2.0.1&d=2026-12-29`. Everyone who opens the link
+sees that order until someone shares a new one.
 
 Links created before the state moved to the fragment (`?m=...&gh=...`) still
 work and are rewritten on load. Older long-form parameters are not supported.

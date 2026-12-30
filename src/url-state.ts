@@ -1,11 +1,18 @@
-import type { AppState, TeamMember } from './app-state.ts'
+import { withMembers, type AppState, type SpeakingOrder, type TeamMember } from './app-state.ts'
 import { parseGitHubContext } from './github-links.ts'
 
 type MemberIdFactory = () => string
 
 const MEMBER_PARAMETER = 'm'
 const GITHUB_PARAMETER = 'gh'
-const STATE_PARAMETERS = [MEMBER_PARAMETER, GITHUB_PARAMETER]
+const ORDER_PARAMETER = 'o'
+const ORDER_DATE_PARAMETER = 'd'
+const STATE_PARAMETERS = [
+  MEMBER_PARAMETER,
+  GITHUB_PARAMETER,
+  ORDER_PARAMETER,
+  ORDER_DATE_PARAMETER,
+]
 const REMOVED_PARAMETERS = ['github', 'member', 'team', 'v']
 
 export function createMemberId(): string {
@@ -60,23 +67,44 @@ function encodeMember(member: TeamMember): string {
   return JSON.stringify(value)
 }
 
+/** The order lists positions in the member list, such as `2.0.1`. */
+function decodeOrder(
+  parameters: URLSearchParams,
+  members: ReadonlyArray<TeamMember | null>,
+): SpeakingOrder | null {
+  const shuffledOn = parameters.get(ORDER_DATE_PARAMETER) ?? ''
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(shuffledOn)) {
+    return null
+  }
+
+  const positions = new Set((parameters.get(ORDER_PARAMETER) ?? '').split('.'))
+  const memberIds = [...positions].flatMap((position) => (
+    /^\d+$/.test(position) ? members[Number(position)]?.id ?? [] : []
+  ))
+  return memberIds.length > 0 ? { memberIds, shuffledOn } : null
+}
+
 export function readAppStateFromUrl(
   url: URL,
   createId: MemberIdFactory = createMemberId,
 ): AppState {
   const parameters = readStateParameters(url)
   const githubPath = parameters.get(GITHUB_PARAMETER)
+  const members = parameters.getAll(MEMBER_PARAMETER).map((encodedMember) => {
+    const member = decodeMember(encodedMember)
+    return member && { id: createId(), ...member }
+  })
 
-  return {
-    githubContextUrl: githubPath
-      ? parseGitHubContext(`https://github.com/${githubPath}`)?.url ?? ''
-      : '',
-    members: parameters.getAll(MEMBER_PARAMETER).flatMap((encodedMember) => {
-      const member = decodeMember(encodedMember)
-      return member ? [{ id: createId(), ...member }] : []
-    }),
-    order: null,
-  }
+  return withMembers(
+    {
+      githubContextUrl: githubPath
+        ? parseGitHubContext(`https://github.com/${githubPath}`)?.url ?? ''
+        : '',
+      members: [],
+      order: decodeOrder(parameters, members),
+    },
+    members.filter((member) => member !== null),
+  )
 }
 
 export function writeAppStateToUrl(url: URL, state: AppState): URL {
@@ -91,6 +119,14 @@ export function writeAppStateToUrl(url: URL, state: AppState): URL {
   const githubContext = parseGitHubContext(state.githubContextUrl)
   if (githubContext) {
     fragment.set(GITHUB_PARAMETER, new URL(githubContext.url).pathname.slice(1))
+  }
+
+  if (state.order) {
+    const positions = state.order.memberIds.map((id) => (
+      state.members.findIndex((member) => member.id === id)
+    ))
+    fragment.set(ORDER_PARAMETER, positions.join('.'))
+    fragment.set(ORDER_DATE_PARAMETER, state.order.shuffledOn)
   }
 
   nextUrl.hash = fragment.toString()
