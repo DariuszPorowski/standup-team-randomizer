@@ -143,7 +143,7 @@ app.innerHTML = `
     </div>
   </footer>
 
-  <div class="toast" id="toast" role="status" hidden>
+  <div class="toast" id="toast" hidden>
     <i data-lucide="check"></i>
     <span id="toast-text"></span>
   </div>

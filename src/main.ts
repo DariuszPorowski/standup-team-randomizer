@@ -160,20 +160,19 @@ function announce(message: string): void {
 }
 
 function showToast(message: string): void {
-  if (toastTimer !== undefined) {
-    window.clearTimeout(toastTimer)
-  }
-
+  window.clearTimeout(toastTimer)
   elements.toastText.textContent = message
   elements.toast.hidden = false
-  elements.toast.classList.remove('toast--visible')
   window.requestAnimationFrame(() => elements.toast.classList.add('toast--visible'))
+  toastTimer = window.setTimeout(hideToast, 2200)
+  announce(message)
+}
+
+function hideToast(): void {
+  elements.toast.classList.remove('toast--visible')
   toastTimer = window.setTimeout(() => {
-    elements.toast.classList.remove('toast--visible')
-    window.setTimeout(() => {
-      elements.toast.hidden = true
-    }, 160)
-  }, 2200)
+    elements.toast.hidden = true
+  }, 160)
 }
 
 function commitMembers(message: string): void {
@@ -391,7 +390,6 @@ elements.githubContextForm.addEventListener('submit', (event) => {
   elements.githubContextUrl.value = formatGitHubContextInput(githubContextUrl)
   syncUrl()
   renderOrder()
-  announce(githubContext ? `GitHub ${githubContext.kind} applied` : 'GitHub context removed')
   showToast(githubContext ? `GitHub ${githubContext.kind} applied` : 'GitHub context removed')
 })
 
