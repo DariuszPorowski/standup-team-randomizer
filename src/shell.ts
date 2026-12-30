@@ -143,10 +143,16 @@ app.innerHTML = `
     </div>
   </footer>
 
-  <section class="toast" id="toast" aria-label="Notification" hidden>
-    <i data-lucide="check"></i>
-    <span id="toast-text"></span>
-    <button class="toast__action" id="toast-undo" type="button" hidden>Undo</button>
+  <section class="toast-stack" aria-label="Notifications">
+    <div class="toast" id="undo-toast" hidden>
+      <i data-lucide="check"></i>
+      <span id="undo-toast-text"></span>
+      <button class="toast__action" id="undo-button" type="button">Undo</button>
+    </div>
+    <div class="toast" id="toast" hidden>
+      <i data-lucide="check"></i>
+      <span id="toast-text"></span>
+    </div>
   </section>
   <div class="sr-only" id="live-region" aria-live="polite"></div>
 `
@@ -187,5 +193,7 @@ export const elements = {
   themeSelect: getElement<HTMLSelectElement>('theme-select'),
   toast: getElement<HTMLElement>('toast'),
   toastText: getElement<HTMLElement>('toast-text'),
-  toastUndo: getElement<HTMLButtonElement>('toast-undo'),
+  undoButton: getElement<HTMLButtonElement>('undo-button'),
+  undoToast: getElement<HTMLElement>('undo-toast'),
+  undoToastText: getElement<HTMLElement>('undo-toast-text'),
 }
