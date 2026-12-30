@@ -16,9 +16,22 @@ const contentTypes = new Map([
   ['.svg', 'image/svg+xml'],
 ])
 
+function decodePath(requestPath) {
+  try {
+    return decodeURIComponent(new URL(requestPath, 'http://localhost').pathname)
+  } catch {
+    return null
+  }
+}
+
 const server = createServer(async (request, response) => {
-  const requestUrl = new URL(request.url ?? '/', 'http://localhost')
-  const requestedPath = normalize(decodeURIComponent(requestUrl.pathname)).replace(/^([/\\])+/, '')
+  const decodedPath = decodePath(request.url ?? '/')
+  if (decodedPath === null) {
+    response.writeHead(400).end('Malformed request path')
+    return
+  }
+
+  const requestedPath = normalize(decodedPath).replace(/^([/\\])+/, '')
   let filePath = join(root, requestedPath)
 
   if (!filePath.startsWith(root) || !existsSync(filePath)) {

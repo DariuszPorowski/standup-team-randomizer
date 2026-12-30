@@ -1,6 +1,6 @@
 type IconNode = readonly [tag: string, attributes: Readonly<Record<string, string>>]
 
-const icons: Readonly<Record<string, readonly IconNode[]>> = {
+const icons = {
   check: [['path', { d: 'M20 6 9 17l-5-5' }]],
   copy: [
     ['rect', { width: '14', height: '14', x: '8', y: '8', rx: '2', ry: '2' }],
@@ -53,19 +53,15 @@ const icons: Readonly<Record<string, readonly IconNode[]>> = {
     ['line', { x1: '19', x2: '19', y1: '8', y2: '14' }],
     ['line', { x1: '22', x2: '16', y1: '11', y2: '11' }],
   ],
-  users: [
-    ['path', { d: 'M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2' }],
-    ['circle', { cx: '9', cy: '7', r: '4' }],
-    ['path', { d: 'M22 21v-2a4 4 0 0 0-3-3.87' }],
-    ['path', { d: 'M16 3.13a4 4 0 0 1 0 7.75' }],
-  ],
   x: [
     ['path', { d: 'M18 6 6 18' }],
     ['path', { d: 'm6 6 12 12' }],
   ],
-}
+} satisfies Record<string, readonly IconNode[]>
 
-function createIcon(name: string, nodes: readonly IconNode[]): SVGSVGElement {
+export type IconName = keyof typeof icons
+
+export function createIcon(name: IconName): SVGSVGElement {
   const namespace = 'http://www.w3.org/2000/svg'
   const icon = document.createElementNS(namespace, 'svg')
   const attributes = {
@@ -86,6 +82,7 @@ function createIcon(name: string, nodes: readonly IconNode[]): SVGSVGElement {
     icon.setAttribute(attribute, value)
   })
 
+  const nodes: readonly IconNode[] = icons[name]
   nodes.forEach(([tag, nodeAttributes]) => {
     const node = document.createElementNS(namespace, tag)
     Object.entries(nodeAttributes).forEach(([attribute, value]) => {
@@ -97,19 +94,8 @@ function createIcon(name: string, nodes: readonly IconNode[]): SVGSVGElement {
   return icon
 }
 
-export function createIcons(root: ParentNode = document): void {
+export function renderIcons(root: ParentNode): void {
   root.querySelectorAll<HTMLElement>('i[data-lucide]').forEach((placeholder) => {
-    const name = placeholder.dataset.lucide
-    const nodes = name ? icons[name] : undefined
-
-    if (!name || !nodes) {
-      return
-    }
-
-    const icon = createIcon(name, nodes)
-    if (placeholder.className) {
-      icon.classList.add(...placeholder.classList)
-    }
-    placeholder.replaceWith(icon)
+    placeholder.replaceWith(createIcon(placeholder.dataset.lucide as IconName))
   })
 }
